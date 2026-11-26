@@ -459,17 +459,32 @@ def parse_uploaded_files(uploaded_files) -> tuple[list[dict], list[str]]:
     return result, warnings
 
 
-def uploaded_files_changed(widget_key: str) -> None:
+def uploaded_files_changed() -> None:
     """
-    Вызывается только при изменении содержимого загрузчика.
+    Собирает файлы из загрузчика отдельных файлов
+    и загрузчика папки проекта.
     """
-    uploaded_files = st.session_state.get(widget_key) or []
+    version = st.session_state.uploader_version
+
+    files_widget_key = f"project_upload_{version}"
+    directory_widget_key = f"project_directory_upload_{version}"
+
+    selected_files = (
+        st.session_state.get(files_widget_key) or []
+    )
+    directory_files = (
+        st.session_state.get(directory_widget_key) or []
+    )
+
+    uploaded_files = [
+        *selected_files,
+        *directory_files,
+    ]
 
     files, warnings = parse_uploaded_files(uploaded_files)
 
     st.session_state.project_files = files
     st.session_state.upload_warnings = warnings
-
 
 def build_api_messages(
     messages: list[dict],
@@ -967,17 +982,42 @@ with st.sidebar:
     uploader_key = (
         f"project_upload_{st.session_state.uploader_version}"
     )
+    directory_uploader_key = (
+        f"project_directory_upload_{st.session_state.uploader_version}"
+    )
 
     st.file_uploader(
-        "Выберите текстовые файлы проекта",
+        "Выберите отдельные файлы проекта",
         accept_multiple_files=True,
         key=uploader_key,
         on_change=uploaded_files_changed,
-        args=(uploader_key,),
         help=(
             "Файлы должны быть в UTF-8. "
+            "Можно использовать вместе с загрузкой папки. "
             "Не загружайте секреты, пароли и приватные ключи."
         ),
+    )
+
+    st.file_uploader(
+        "Или выберите папку проекта",
+        accept_multiple_files="directory",
+        key=directory_uploader_key,
+        on_change=uploaded_files_changed,
+        help=(
+            "Будут загружены файлы выбранной папки "
+            "и её вложенных каталогов. "
+            "Для анализа принимаются текстовые файлы в UTF-8. "
+            "Перед выбором папки удалите из неё секреты, "
+            ".env, приватные ключи и ненужные каталоги "
+            "зависимостей: node_modules, .venv, venv."
+        ),
+    )
+
+    st.caption(
+        f"Общий лимит для обоих способов загрузки: "
+        f"{MAX_FILES} файлов, "
+        f"до {MAX_FILE_BYTES // 1024} КБ на файл "
+        f"и до {MAX_TOTAL_BYTES // (1024 * 1024)} МБ суммарно."
     )
 
     st.button(
